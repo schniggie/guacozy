@@ -142,6 +142,65 @@ class LoginAndAsgiRouteTests(TestCase):
         self.assertNotIn(secret, raw)
         self.assertTrue(raw)
 
+    def test_ssh_key_and_passphrase_are_encrypted_at_rest(self):
+        key = "BEGIN KEY"
+        phrase = "phrase"
+        conn = ConnectionSsh.objects.create(
+            name="enc-ssh",
+            host="10.0.0.9",
+            private_key=key,
+            passphrase=phrase,
+        )
+        conn.refresh_from_db()
+        self.assertEqual(conn.private_key, key)
+        self.assertEqual(conn.passphrase, phrase)
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT private_key, passphrase FROM backend_connectionssh WHERE connection_ptr_id = %s",
+                [conn._meta.pk.get_db_prep_value(conn.pk, connection)],
+            )
+            raw_key, raw_phrase = cursor.fetchone()
+        self.assertNotIn(key, raw_key)
+        self.assertNotIn(phrase, raw_phrase)
+
+        cred = StaticCredentials.objects.create(
+            name="enc-ssh-cred",
+            private_key=key,
+            passphrase=phrase,
+        )
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT private_key, passphrase FROM backend_staticcredentials WHERE credentials_ptr_id = %s",
+                [cred.pk],
+            )
+            raw_key, raw_phrase = cursor.fetchone()
+        self.assertNotIn(key, raw_key)
+        self.assertNotIn(phrase, raw_phrase)
+
+    def test_ssh_host_key_is_sent_to_guacd(self):
+        user = User.objects.create_user(username="ssh-params", password="secret")
+        known = "10.0.0.9 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample"
+        conn = ConnectionSsh.objects.create(
+            name="ssh-params",
+            host="10.0.0.9",
+            host_key=known,
+            server_alive_interval=30,
+        )
+        params = conn.get_guacamole_parameters(user)
+        self.assertEqual(params["host_key"], known)
+        self.assertEqual(params["server_alive_interval"], 30)
+
+        empty = ConnectionSsh.objects.create(name="ssh-open", host="10.0.0.10")
+        open_params = empty.get_guacamole_parameters(user)
+        self.assertEqual(open_params["host_key"], "")
+        self.assertEqual(open_params["server_alive_interval"], 0)
+
+    def test_new_rdp_connection_uses_display_update(self):
+        from backend.models import ConnectionRdp
+
+        conn = ConnectionRdp.objects.create(name="rdp-resize", host="10.0.0.11")
+        self.assertEqual(conn.resize_method, "display-update")
+
 
 def _closed_local_port():
     """A localhost TCP port that refuses connections immediately."""

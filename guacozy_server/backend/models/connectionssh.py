@@ -1,4 +1,5 @@
 from django.db import models
+from encrypted_model_fields.fields import EncryptedCharField, EncryptedTextField
 
 from .connection import Connection
 
@@ -22,11 +23,11 @@ class ConnectionSsh(Connection):
 
     # Authentication
     # Private key for users identity
-    private_key = models.TextField(verbose_name="Private Key", blank=True,
-                                   null=True)
+    private_key = EncryptedTextField(verbose_name="Private Key", blank=True,
+                                     null=True)
 
     # Passprhase do decode private key
-    passphrase = models.CharField(max_length=100, blank=True, null=True)
+    passphrase = EncryptedCharField(max_length=100, blank=True, null=True)
 
     # Display settings
     #
@@ -64,6 +65,11 @@ class ConnectionSsh(Connection):
 
         if 'passphrase' not in parameters:
             parameters['passphrase'] = self.passphrase if self.passphrase else ""
+
+        # Guacamole checks this single known_hosts line when it is set.
+        # An empty value leaves host verification off.
+        parameters["host_key"] = self.host_key or ""
+        parameters["server_alive_interval"] = self.server_alive_interval
 
         # this is needed so servers do not see us as "dumb terminal"
         # by default "linux" is sent

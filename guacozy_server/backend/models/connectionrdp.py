@@ -68,7 +68,7 @@ class ConnectionRdp(Connection):
                                          ('reconnect', 'Reconnect'),
                                          ('display-update', 'Display Update')
                                      ],
-                                     default='reconnect')
+                                     default='display-update')
 
     def save(self, *args, **kwargs):
         self.protocol = 'rdp'

@@ -426,6 +426,29 @@ class AgentManagementTests(TestCase):
         self.assertEqual(stored.password, "ssh-secret")
         self.assertEqual(stored.command, "uptime")
 
+    def test_blank_ssh_secret_keeps_the_old_one(self):
+        created = self.tool("guacozy_create_connection", {
+            "protocol": "ssh",
+            "name": "shellkeep",
+            "host": "10.0.0.17",
+            "parent": self.folder.id,
+            "private_key": "BEGIN KEY",
+            "passphrase": "phrase",
+        })
+        self.assertTrue(created["ok"], created)
+        payload = self.tool("guacozy_update_connection", {
+            "connection_id": created["data"]["id"],
+            "private_key": "",
+            "passphrase": "",
+        })
+        self.assertTrue(payload["ok"], payload)
+        self.assertNotIn("private_key", payload["data"])
+        self.assertNotIn("passphrase", payload["data"])
+        self.assertTrue(payload["data"]["has_private_key"])
+        stored = ConnectionSsh.objects.get(name="shellkeep")
+        self.assertEqual(stored.private_key, "BEGIN KEY")
+        self.assertEqual(stored.passphrase, "phrase")
+
     def test_no_staff_bypass_for_folders_or_connections(self):
         hidden_folder = Folder.objects.create(name="Hidden")
         hidden = ConnectionRdp.objects.create(

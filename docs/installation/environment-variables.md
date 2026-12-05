@@ -9,7 +9,7 @@ These variables are read from the environment. Compose loads them from a gitigno
 
 `DJANGO_SECRET_KEY` : signing key. Use a long random string. Avoid `$`, which Compose would expand.
 
-`FIELD_ENCRYPTION_KEY` : encrypts passwords in the database. [Read more](running-in-production.md)
+`FIELD_ENCRYPTION_KEY` : encrypts passwords, SSH private keys, and key passphrases in the database. [Read more](running-in-production.md)
 
 `POSTGRES_PASSWORD` : database password for Compose. Letters and digits only.
 

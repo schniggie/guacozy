@@ -116,11 +116,11 @@ _FIELD_SCHEMA = {
     "server_alive_interval": {"type": "integer"},
     "private_key": {
         "type": "string",
-        "description": "Write-only SSH private key. Ignored for RDP and VNC. Never returned.",
+        "description": "Write-only SSH private key. Ignored for RDP and VNC. Never returned. Blank on update does not clear the stored key.",
     },
     "passphrase": {
         "type": "string",
-        "description": "Write-only SSH key passphrase. SSH only. Never returned.",
+        "description": "Write-only SSH key passphrase. SSH only. Never returned. Blank on update does not clear the stored passphrase.",
     },
     "font_size": {"type": "integer"},
     "command": {"type": "string"},
@@ -260,8 +260,11 @@ def _apply_optional(connection, arguments, *, updating):
             continue
         # Connection.save restores a blank password from the value loaded in
         # __init__. Do not assign "" either, so that restore is not the only
-        # thing keeping the stored password.
-        if key == "password" and updating and (value is None or value == ""):
+        # thing keeping the stored password. A blank SSH key or passphrase
+        # means the same: leave the stored secret in place.
+        if key in ("password", "private_key", "passphrase") and updating and (
+            value is None or value == ""
+        ):
             continue
         if key == "guacdserver":
             error = _assign_guacdserver(connection, value)

@@ -25,7 +25,8 @@ class ConnectionChildForm(ModelForm):
             'credentials': 'If selected, will override username, password, domain and host key / passphrase fields.',
             'private_key': 'Private RSA key to connect to host.',
             'passphrase': 'IF passphrase is used to protect private key enter it here.',
-            'host_key': 'Server''s host key to verify host identity before connecting.',
+            'host_key': 'One OpenSSH known_hosts line for this server. When set, guacd checks the server key. When empty, the server key is not checked.',
+            'server_alive_interval': 'Seconds between SSH keepalive packets. 0 disables them. Guacamole requires at least 2 when enabled.',
             'guacdserver': 'Override default guacd server.',
             # RDP specific
             'server_layout': 'failsafe will work on any keyboard but has a problem with Ctrl key',
@@ -130,6 +131,7 @@ class ConnectionSshAdmin(ConnectionChildAdmin):
         }),
         ("Other", {
             'fields': (
+                'server_alive_interval',
                 'command',
             )
         }),

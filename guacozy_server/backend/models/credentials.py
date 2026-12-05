@@ -1,6 +1,6 @@
 from django.db import models
 
-from encrypted_model_fields.fields import EncryptedCharField
+from encrypted_model_fields.fields import EncryptedCharField, EncryptedTextField
 
 from users.models import User
 
@@ -27,9 +27,9 @@ class CredentialsFieldsMixin(models.Model):
     domain = models.CharField(verbose_name="Domain",
                               max_length=50, blank=True)
 
-    private_key = models.TextField(verbose_name="Private Key", blank=True)
-    passphrase = models.CharField(verbose_name="Passphrase", blank=True,
-                                  max_length=32)
+    private_key = EncryptedTextField(verbose_name="Private Key", blank=True)
+    passphrase = EncryptedCharField(verbose_name="Passphrase", blank=True,
+                                    max_length=32)
 
     # save password on init,
     # so we know how to revert on saving provided blank password

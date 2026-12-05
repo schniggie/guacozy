@@ -11,7 +11,7 @@ _**Connection**_ options/credentials are never exposed to application user, who 
 You cannot specify permissions at connection level, only folder-level permissions are implemented.   
 
 #### Connection credentials
-You can specify **username, domain, password, private key, passphrase** directly in connection object.   
+You can specify **username, domain, password, private key, passphrase** directly in connection object. Passwords, private keys, and passphrases are encrypted with `FIELD_ENCRYPTION_KEY`. An SSH **host key** is one OpenSSH `known_hosts` line. When it is set, guacd checks the server key. When it is empty, the server key is not checked.   
 
 You can reference a **Static Credentials** object if this connection uses a password shared with other servers.  
 
