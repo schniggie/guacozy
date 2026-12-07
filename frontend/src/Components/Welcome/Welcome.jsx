@@ -76,6 +76,7 @@ function Welcome() {
 
             <section className="gc-panel">
                 <h2 className="gc-kicker">Agent token</h2>
+                <p className="gc-token-expiry">A token lasts 30 days.</p>
                 <form className="gc-token-row" onSubmit={createToken}>
                     <input
                         type="text"
@@ -95,6 +96,7 @@ function Welcome() {
                 {agentTokens.map(token => (
                     <div className="gc-token-row" key={token.id}>
                         <span>{token.name}</span>
+                        <span className="gc-token-expiry">{tokenExpiryLabel(token)}</span>
                         <button
                             type="button"
                             className="gc-logout"
@@ -112,6 +114,21 @@ function Welcome() {
             </p>
         </div>
     );
+}
+
+function tokenExpiryLabel(token) {
+    const when = new Date(token.expires_at);
+    if (Number.isNaN(when.getTime())) {
+        return "";
+    }
+    if (when.getTime() <= Date.now()) {
+        return "Expired";
+    }
+    return "Expires " + when.toLocaleDateString(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+    });
 }
 
 function getConnectionsCount(tree, protocol) {

@@ -1,8 +1,10 @@
 import base64
 import logging
+import queue
 import re
 import socket
 import threading
+import time
 import uuid
 
 from django.utils import timezone
@@ -54,6 +56,12 @@ _NAMED_KEYS = {
 
 _SESSIONS = {}
 _SESSIONS_LOCK = threading.Lock()
+# guacd sends nop after 5s without output (GUAC_SOCKET_KEEP_ALIVE_INTERVAL)
+# and its broadcast write blocks every other client, including the browser,
+# when this socket stops being read. 15s is guacd's default read timeout.
+# A reader blocked in recv is idle and still reading, so it is left alone.
+_READ_STALL = 15.0
+_APPLY_QUEUE = 2048
 
 
 def _version_reply(token):
@@ -205,10 +213,22 @@ class _Session:
         self.send_lock = threading.Lock()
         self.state_lock = threading.Lock()
         self.published = threading.Condition(self.state_lock)
+        self._apply_queue = queue.Queue(maxsize=_APPLY_QUEUE)
+        self._reading = False
+        self._progress = time.monotonic()
         self.thread = threading.Thread(target=self._receive, name="guacozy-desktop", daemon=True)
+        self._apply_thread = threading.Thread(
+            target=self._apply_loop, name="guacozy-desktop-apply", daemon=True,
+        )
+        self._watch_thread = threading.Thread(
+            target=self._watch_reads, name="guacozy-desktop-watch", daemon=True,
+        )
 
     def start(self):
+        self._progress = time.monotonic()
+        self._apply_thread.start()
         self.thread.start()
+        self._watch_thread.start()
 
     def mark_dead(self):
         with self.state_lock:
@@ -220,26 +240,76 @@ class _Session:
         # Set before close so the reader does not treat this as a dead peer.
         self._clean_shutdown = True
         self.client.close()
-        if self.thread.ident is not None:
-            self.thread.join(timeout=2)
+        for worker in (self.thread, self._apply_thread, self._watch_thread):
+            if worker.ident is not None:
+                worker.join(timeout=2)
         self.mark_dead()
+
+    def _enqueue(self, item):
+        try:
+            self._apply_queue.put_nowait(item)
+        except queue.Full:
+            if item[0] == "stop":
+                return False
+            # Blocking here would stop the read and stall the shared desktop.
+            logger.warning("desktop reader fell behind; closing agent socket")
+            self.client.close()
+            return False
+        return True
+
+    def _apply_loop(self):
+        while True:
+            try:
+                kind, instruction = self._apply_queue.get(timeout=0.2)
+            except queue.Empty:
+                if self.client._shut or self._clean_shutdown:
+                    return
+                continue
+            if kind == "stop":
+                return
+            if kind == "sync":
+                with self.state_lock:
+                    self.generation += 1
+                    self.published.notify_all()
+                continue
+            try:
+                with self.state_lock:
+                    self.frame.apply(instruction)
+            except Exception:
+                logger.warning("desktop reader skipped %s", instruction.opcode)
+
+    def _watch_reads(self):
+        while not self.client._shut and not self._clean_shutdown:
+            time.sleep(0.2)
+            if self.client._shut or self._clean_shutdown or self._reading:
+                continue
+            if time.monotonic() - self._progress > _READ_STALL:
+                logger.warning("desktop reader stopped reading; closing agent socket")
+                self.client.close()
+                return
 
     def _receive(self):
         try:
             while not self.client._shut:
+                self._reading = True
                 try:
-                    raw = self.client.receive()
-                except OSError:
-                    return
-                if not raw:
-                    return
+                    try:
+                        raw = self.client.receive()
+                    except OSError:
+                        return
+                    if not raw:
+                        return
+                finally:
+                    self._progress = time.monotonic()
+                    self._reading = False
                 try:
                     instruction = GuacamoleInstruction.load(raw)
                 except (InvalidInstruction, UnicodeError):
                     logger.warning("desktop reader stopped on an unreadable instruction")
                     return
                 if instruction.opcode == "sync":
-                    # Reply before publishing so a snapshot cannot observe an unacked frame.
+                    # Reply before the frame is published. Drawing waits on the
+                    # apply thread so this read loop stays on the socket.
                     try:
                         with self.send_lock:
                             self.client.send_instruction(
@@ -247,9 +317,8 @@ class _Session:
                             )
                     except OSError:
                         return
-                    with self.state_lock:
-                        self.generation += 1
-                        self.published.notify_all()
+                    if not self._enqueue(("sync", None)):
+                        return
                     continue
                 if instruction.opcode == "nop":
                     # guacd treats a silent user as gone and stops the whole
@@ -267,13 +336,10 @@ class _Session:
                 if instruction.opcode in ("error", "disconnect"):
                     logger.warning("desktop reader stopped on %s", instruction.opcode)
                     return
-                try:
-                    with self.state_lock:
-                        self.frame.apply(instruction)
-                except Exception:
-                    logger.warning("desktop reader skipped %s", instruction.opcode)
-                    continue
+                if not self._enqueue(("draw", instruction)):
+                    return
         finally:
+            self._enqueue(("stop", None))
             if not self._clean_shutdown:
                 self.client.close()
                 self.mark_dead()

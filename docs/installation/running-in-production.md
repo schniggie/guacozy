@@ -30,13 +30,18 @@ Put the value you intend to keep into `.env` before you store any passwords.
 
 ### Back up the database and the field key together
 
-`pg_dump` the running database and store that dump with the same `FIELD_ENCRYPTION_KEY` that wrote it. Keep both outside the git repo. A dump without that key cannot be read, and a new key cannot read an old dump.
+Run `scripts/backup-db.sh` while the stack is up. It writes a `pg_dump` and a copy of `.env` into `GUACOZY_BACKUP_DIR`. That directory must be outside the git repo. The dump can be read only with the same `FIELD_ENCRYPTION_KEY` that wrote it.
 
 ```shell
-docker compose exec -T db pg_dump -U postgres postgres > guacozy-db.dump
+mkdir -p /var/backups/guacozy
+GUACOZY_BACKUP_DIR=/var/backups/guacozy ./scripts/backup-db.sh
 ```
 
-Copy `.env` to the same safe place. Do not commit either file. Take this backup before you add the machines you plan to keep.
+Schedule that command, for example once a night. Do not commit the dump or `.env`. Take a backup before you add the machines you plan to keep.
+
+### Agent tokens
+
+A token created on the start panel lasts 30 days. The start panel shows the expiry. A token that already exists when this version is applied lasts 30 days from the migration, so it keeps working. Revoke a token on the start panel to cut it off sooner.
 
 ### Postgres password
 `POSTGRES_PASSWORD` is required and must be letters and digits. Postgres uses it when the data volume is first created. A volume created earlier with trust authentication keeps that setting. The password in `.env` does not change it. Set the role password and `pg_hba` yourself, or start a new volume.

@@ -40,7 +40,7 @@ Login and the logged-in shell share `guacozy_server/static/css/styles.css` (colo
 
 ## Use Guacozy over MCP
 
-Create a token on the start panel. The secret is shown once.
+Create a token on the start panel. The secret is shown once. The token expires 30 days after it is created.
 
 Send it as `Authorization: Bearer` to `POST /mcp/`. Session cookies are not accepted there.
 

@@ -44,7 +44,10 @@ class AgentTokenTests(TestCase):
         created = self.client.post("/api/agent-tokens/", {"name": "laptop"}, content_type="application/json")
         self.assertEqual(created.status_code, 201)
         created_body = created.json()
-        self.assertEqual(set(created_body.keys()), {"id", "name", "token", "created"})
+        self.assertEqual(
+            set(created_body.keys()),
+            {"id", "name", "token", "created", "expires_at"},
+        )
         secret = created_body["token"]
         stored = AgentToken.objects.get(name="laptop")
         self.assertEqual(stored.token_hash, hash_token(secret))
@@ -58,13 +61,22 @@ class AgentTokenTests(TestCase):
         self.assertNotIn("token", listed[0])
         self.assertEqual(
             set(listed[0].keys()),
-            {"id", "name", "created", "last_used_at", "revoked_at"},
+            {"id", "name", "created", "last_used_at", "revoked_at", "expires_at"},
         )
         self.assertEqual(authenticate_bearer("Bearer " + secret).username, self.user.username)
         self.assertIsNotNone(AgentToken.objects.get(pk=listed[0]["id"]).last_used_at)
         self.client.post(f"/api/agent-tokens/{listed[0]['id']}/revoke/")
         self.assertIsNotNone(AgentToken.objects.get(pk=listed[0]["id"]).revoked_at)
         self.assertIsNone(authenticate_bearer("Bearer " + secret))
+
+        expired, expired_secret = create_agent_token(self.user, "expired")
+        self.assertGreater(expired.expires_at, timezone.now() + timedelta(days=29))
+        self.assertLess(expired.expires_at, timezone.now() + timedelta(days=31))
+        expired.expires_at = timezone.now() - timedelta(minutes=1)
+        expired.save(update_fields=["expires_at"])
+        self.assertIsNone(authenticate_bearer("Bearer " + expired_secret))
+        expired.refresh_from_db()
+        self.assertIsNone(expired.last_used_at)
 
         self.user.is_active = False
         self.user.save(update_fields=["is_active"])
@@ -2087,6 +2099,67 @@ class AgentDesktopTests(TestCase):
         snap = self.tool("guacozy_snapshot", {"session_id": self.session_id})
         self.assertTrue(snap["ok"], snap)
         self.assertFalse(self.fake.agent_closed.is_set())
+
+    def test_idle_reader_stays_open(self):
+        # Waiting on the socket is still reading. An idle desktop keeps its nop
+        # replies and must not be dropped on the stall timer.
+        with patch("backend.agent.desktop._READ_STALL", 0.4):
+            self._open()
+            time.sleep(0.7)
+        self.assertFalse(self.fake.agent_closed.is_set())
+        snap = self.tool("guacozy_snapshot", {"session_id": self.session_id})
+        self.assertTrue(snap["ok"], snap)
+
+    def test_reader_blocked_outside_recv_closes_only_this_socket(self):
+        from backend.agent import desktop as desktop_module
+
+        with patch("backend.agent.desktop._READ_STALL", 0.4):
+            self._open()
+            self.ticket.refresh_from_db()
+            self.other_join = _OtherJoin(self.fake.port, self.fake.agent_id)
+            with desktop_module._SESSIONS_LOCK:
+                session = desktop_module._SESSIONS[self.session_id]
+            session.send_lock.acquire()
+            try:
+                self.fake.send_to_agent([GuacamoleInstruction("nop")])
+                self.assertTrue(self.fake.agent_closed.wait(2))
+            finally:
+                session.send_lock.release()
+        self.assertTrue(self.other_join.alive)
+        time.sleep(0.2)
+        self.assertTrue(self.other_join.alive)
+        self.ticket.refresh_from_db()
+        self.assertIsNotNone(self.ticket.sessionid)
+        snap = self.tool("guacozy_snapshot", {"session_id": self.session_id})
+        self.assertEqual(snap["error"]["code"], "STALE_SESSION")
+        self.assertEqual(snap["error"]["retry"], "safe")
+
+    def test_slow_frame_does_not_stop_reading(self):
+        self._open()
+        started = threading.Event()
+        release = threading.Event()
+        original = Frame.apply
+
+        def blocked(frame, instruction):
+            if instruction.opcode == "rect":
+                started.set()
+                release.wait(3)
+            return original(frame, instruction)
+
+        try:
+            with patch.object(Frame, "apply", blocked):
+                self.fake.send_to_agent([
+                    GuacamoleInstruction("rect", "0", "0", "0", "1", "1"),
+                ])
+                self.assertTrue(started.wait(2))
+                before = len(self.fake.sent_copy())
+                self.fake.send_to_agent([GuacamoleInstruction("nop")])
+                self.assertTrue(self._wait_sent(
+                    lambda rows: [opcode for opcode, _args in rows[before:]] == ["nop"],
+                ))
+                self.assertFalse(self.fake.agent_closed.is_set())
+        finally:
+            release.set()
 
     def test_disconnect_marks_the_session_stale(self):
         self._open()

@@ -74,7 +74,7 @@ DJANGO_DB_URL=postgres://postgres:lettersAndDigits@db:5432/postgres
 
 Trust authentication is not used. Postgres applies `POSTGRES_PASSWORD` when the data volume is first created.
 
-Back up with `pg_dump` and keep that dump next to the `FIELD_ENCRYPTION_KEY` that wrote it. See [Running in production](running-in-production.md).
+Back up with `scripts/backup-db.sh`. It stores the dump next to a copy of the `FIELD_ENCRYPTION_KEY` that wrote it. See [Running in production](running-in-production.md).
 
 PostgreSQL located on server `postdb.example.com`, listening on port `5432`, using user `guacozy_app` , password `Passw0rd` and database name `guacozy_db` 
 ```

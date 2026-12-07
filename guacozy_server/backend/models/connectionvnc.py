@@ -27,7 +27,7 @@ class ConnectionVnc(Connection):
                                        ('24', '24 bits'),
                                        ('32', '32 bits'),
                                    ],
-                                   default='8')
+                                   default='24')
 
     swap_red_blue = models.BooleanField(default=False)
 

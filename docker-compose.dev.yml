@@ -34,6 +34,15 @@ services:
   guacd:
     image: guacamole/guacd:1.6.0
     restart: always
+    # One guacd serves every connection. The cap stops a runaway from taking the host.
+    mem_limit: 1g
+    # Same check the 1.6.0 image runs: nc is installed there and listens on 4822.
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "4822"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
   db:
     image: postgres:18-alpine
     restart: always

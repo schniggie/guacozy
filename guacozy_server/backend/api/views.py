@@ -335,6 +335,7 @@ def _agent_token_public(token):
         "created": token.created,
         "last_used_at": token.last_used_at,
         "revoked_at": token.revoked_at,
+        "expires_at": token.expires_at,
     }
 
 
@@ -362,6 +363,7 @@ def agent_tokens_view(request):
             "name": token.name,
             "token": secret,
             "created": token.created,
+            "expires_at": token.expires_at,
         },
         status=status.HTTP_201_CREATED,
     )

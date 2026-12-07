@@ -201,6 +201,12 @@ class LoginAndAsgiRouteTests(TestCase):
         conn = ConnectionRdp.objects.create(name="rdp-resize", host="10.0.0.11")
         self.assertEqual(conn.resize_method, "display-update")
 
+    def test_new_vnc_connection_uses_24_bit_color(self):
+        from backend.models import ConnectionVnc
+
+        conn = ConnectionVnc.objects.create(name="vnc-color", host="10.0.0.12")
+        self.assertEqual(conn.color_depth, "24")
+
 
 def _closed_local_port():
     """A localhost TCP port that refuses connections immediately."""

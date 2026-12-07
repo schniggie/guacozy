@@ -272,6 +272,11 @@ body {
     overflow-wrap: anywhere;
 }
 
+.gc-token-expiry {
+    color: var(--gc-muted);
+    font-size: 0.85rem;
+}
+
 .sidebarContainer .gc-segment {
     background: var(--gc-surface);
     border: 1px solid var(--gc-line);

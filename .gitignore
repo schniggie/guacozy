@@ -113,3 +113,8 @@ guacozy_server/tmp/
 guacozy_server/guacozy_server/ldap_config.py
 
 local/
+
+# Database dumps from scripts/backup-db.sh
+guacozy-db*.dump
+guacozy-db*.dump.partial
+guacozy.env

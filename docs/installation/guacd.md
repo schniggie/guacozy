@@ -10,7 +10,16 @@ When using docker-compose - add a guacd service in your stack
   guacd:
     image: guacamole/guacd:1.6.0
     restart: always
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "4822"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 ```
+
+The memory cap is 1 GB. Raise `mem_limit` if many desktops are open at once. The health check is the one already built into `guacamole/guacd:1.6.0`: `nc` is in that image and guacd listens on port 4822.
 When running in docker-compose you do not have to expose port, as other containers will have access to it under DNS name `guacd` 
 
 Or if you want to run it in a different host - you can run it as a standalone container

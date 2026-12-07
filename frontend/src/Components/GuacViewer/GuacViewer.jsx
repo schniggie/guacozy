@@ -19,7 +19,6 @@ function GuacViewer({wspath, tabIndex, controlSize = true, controlInput = true, 
     const displayRef = useRef(null);
     const guacRef = useRef(null);
     const connectParamsRef = useRef({});
-    const scale = useRef(1);
     const demandedScreenSize = useRef(0);
 
     // Timer which controls timeot for display size update
@@ -56,7 +55,6 @@ function GuacViewer({wspath, tabIndex, controlSize = true, controlInput = true, 
         let newScale = Math.min(newWidth / remoteDisplayWidth, newHeight / remoteDisplayHeight, 1);
 
         guacRef.current.getDisplay().scale(newScale);
-        scale.current = newScale;
     }, []);
 
     // Display size update handler, currently implement onli logging to console
@@ -268,16 +266,13 @@ function GuacViewer({wspath, tabIndex, controlSize = true, controlInput = true, 
         // Mouse
         let mouse = new Guacamole.Mouse(displayRef.current);
 
-
-        mouse.onmousemove = function (mouseState) {
-            mouseState.x = mouseState.x / scale.current;
-            mouseState.y = mouseState.y / scale.current;
-            guacRef.current.sendMouseState(mouseState);
+        // Container pixels. sendMouseState scales a copy by the display scale.
+        // Do not divide mouseState: that object is Guacamole.Mouse's current
+        // position, and a second divide sends the click to the wrong pixel.
+        const sendMouse = function (mouseState) {
+            guacRef.current.sendMouseState(mouseState, true);
         };
-
-        mouse.onmousedown = mouse.onmouseup = function (mouseState) {
-            guacRef.current.sendMouseState(mouseState);
-        };
+        mouse.onmousedown = mouse.onmouseup = mouse.onmousemove = sendMouse;
 
 
     }, [controlInput]);
